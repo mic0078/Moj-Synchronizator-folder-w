@@ -9,4 +9,4 @@ $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFile
 if (-not $iscc) { Write-Host "Brak Inno Setup: winget install JRSoftware.InnoSetup" -ForegroundColor Red; exit 1 }
 & $iscc /Q "EchoSync.iss"
 if ($LASTEXITCODE -ne 0) { Write-Host "BŁĄD INSTALATORA" -ForegroundColor Red; exit 1 }
-Write-Host "OK: $PSScriptRoot\EchoSync_Setup.exe" -ForegroundColor Green
+Write-Host "OK: $PSScriptRoot\Instalator\EchoSync-Setup-2.4.exe" -ForegroundColor Green
