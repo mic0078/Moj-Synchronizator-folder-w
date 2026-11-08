@@ -27,6 +27,7 @@ namespace MojSync
         public DeleteMode DeleteMode = DeleteMode.Archive;
         public string Excludes = "Thumbs.db;desktop.ini;~$*;*.tmp";
         public bool Enabled = true;
+        public bool AutoOn = true;           // automatyka TEGO zadania (co N minut / po zmianach); osobno dla każdego zadania
         public int IntervalMinutes = 0;      // 0 = wyłączone
         public bool WatchChanges = false;    // synchronizacja po wykryciu zmian
         public int WatchDelaySeconds = 5;    // ile ciszy po ostatniej zmianie przed startem (5 s ... 5 min)
@@ -39,7 +40,7 @@ namespace MojSync
 
         public override string ToString()
         {
-            return (Unsaved ? "✱ " : "") + (Enabled ? "" : "[wył.] ") + Name +
+            return (Unsaved ? "✱ " : "") + (Enabled ? "" : "[wył.] ") + (AutoOn ? "" : "[ręcznie] ") + Name +
                    (IntervalMinutes > 0 ? "  ⏱" + IntervalMinutes + "m" : "") +
                    (WatchChanges ? "  ⚡" + (WatchDelaySeconds >= 60 ? (WatchDelaySeconds / 60) + "m" : WatchDelaySeconds + "s") : "") +
                    (CzekaDecyzji > 0 ? "  ❗" + CzekaDecyzji : "") +

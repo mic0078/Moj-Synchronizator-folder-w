@@ -120,6 +120,7 @@ namespace MojSync
             autoTaskName = taskName;
             startHidden = hidden;
             cfg = Config.Load();
+            if (!cfg.AutomationEnabled) { foreach (var t0 in cfg.Tasks) t0.AutoOn = false; cfg.AutomationEnabled = true; }   // dawna wspólna „wstrzymana” -> każde zadanie osobno
 
             InitializeComponent();
             Text = "Echo Sync";
@@ -144,7 +145,7 @@ namespace MojSync
                 if (startHidden) HideToTray();
                 scheduler.Tick += delegate { SchedulerTick(); };
                 scheduler.Start();
-                AppendLog("Program uruchomiony. Automatyka: " + (cfg.AutomationEnabled ? "włączona" : "wstrzymana"));
+                AppendLog("Program uruchomiony. Automatyka włączona w zadaniach: " + cfg.Tasks.Count(x => x.AutoOn && !x.Unsaved) + " z " + cfg.Tasks.Count(x => !x.Unsaved));
             };
         }
 
@@ -162,7 +163,15 @@ namespace MojSync
             {
                 foreach (var t in cfg.Tasks.Where(x => x.Enabled && !x.Unsaved)) Enqueue(t, "ręcznie z tray");
             }));
-            miPause = new ToolStripMenuItem("Wstrzymaj automatykę", null, delegate { chkAutomation.Checked = !chkAutomation.Checked; });
+            miPause = new ToolStripMenuItem("Wstrzymaj automatykę wszystkich zadań", null, delegate
+            {
+                bool on = !cfg.Tasks.Any(x => x.AutoOn);   // żadne nie ma - wznów wszystkie; jakieś ma - wstrzymaj wszystkie
+                foreach (var x in cfg.Tasks) x.AutoOn = on;
+                SaveConfig(); watchersDirty = true; lastEdit = DateTime.MinValue;
+                AppendLog("Automatyka wszystkich zadań " + (on ? "włączona" : "wstrzymana"));
+                RefreshTaskList(Math.Max(0, cfg.Tasks.IndexOf(Current)));
+            });
+            menu.Opening += delegate { miPause.Text = cfg.Tasks.Any(x => x.AutoOn) ? "Wstrzymaj automatykę wszystkich zadań" : "Wznów automatykę wszystkich zadań"; };
             menu.Items.Add(miPause);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Zamknij program", null, delegate { reallyExit = true; Close(); }));
@@ -334,12 +343,12 @@ namespace MojSync
                 SyncWatchers();
             }
 
-            if (!cfg.AutomationEnabled) { TrayText(busy ? "synchronizacja..." : "automatyka wstrzymana"); return; }
+            if (!cfg.Tasks.Any(x => x.AutoOn)) { TrayText(busy ? "synchronizacja..." : "automatyka wstrzymana"); return; }
 
             DateTime? nearest = null;
             foreach (var t in cfg.Tasks.ToList())
             {
-                if (!t.Enabled || t.Unsaved || !t.AutoArmed) continue;
+                if (!t.Enabled || !t.AutoOn || t.Unsaved || !t.AutoArmed) continue;
                 var rt = Rt(t);
 
                 if (t.IntervalMinutes > 0)
@@ -399,7 +408,7 @@ namespace MojSync
             foreach (var t in cfg.Tasks)
             {
                 var rt = Rt(t);
-                string key = cfg.AutomationEnabled && t.Enabled && t.WatchChanges && !t.Unsaved && t.AutoArmed
+                string key = cfg.AutomationEnabled && t.AutoOn && t.Enabled && t.WatchChanges && !t.Unsaved && t.AutoArmed
                     ? t.Direction + "|" + t.Left + "|" + t.Right + "|" + t.Excludes + "|" + t.SubFolder : "";
                 if (key != rt.WatchKey)
                 {
@@ -596,15 +605,17 @@ namespace MojSync
             btnCancel.Click += delegate { engine.Cancel = true; SetStatus("Przerywanie..."); };
             btnRobo.Click += delegate { OpenRobo(); };
             new ToolTip().SetToolTip(btnRobo, "Jednorazowe kopiowanie lub przenoszenie folderów (robocopy)");
-            chkAutomation.Checked = cfg.AutomationEnabled;
+            new ToolTip().SetToolTip(chkAutomation, "Automatyka zaznaczonego zadania: synchronizacja co N minut i po wykryciu zmian.\nWyłączona – to zadanie tylko ręcznie (Synchronizuj). Inne zadania działają dalej.");
             chkAutomation.CheckedChanged += delegate
             {
-                cfg.AutomationEnabled = chkAutomation.Checked;
-                if (miPause != null) miPause.Text = cfg.AutomationEnabled ? "Wstrzymaj automatykę" : "Wznów automatykę";
+                var t = Current;
+                if (loading || t == null || t.AutoOn == chkAutomation.Checked) return;
+                t.AutoOn = chkAutomation.Checked;   // od razu, bez „Zapisz” - jak dawny wspólny przełącznik
                 SaveConfig();
                 watchersDirty = true;
                 lastEdit = DateTime.MinValue;
-                AppendLog("Automatyka " + (cfg.AutomationEnabled ? "włączona" : "wstrzymana"));
+                AppendLog("„" + t.Name + "”: automatyka " + (t.AutoOn ? "włączona" : "wstrzymana"));
+                RefreshTaskList(Math.Max(0, cfg.Tasks.IndexOf(t)));
             };
             chkAutostart.Checked = AutostartEnabled();
             chkAutostart.CheckedChanged += delegate
@@ -1208,7 +1219,7 @@ namespace MojSync
             TaskRuntime rt;
             if (!t.Unsaved && !t.AutoArmed && (t.IntervalMinutes > 0 || t.WatchChanges))
                 s += "     ⏸ Automatyka czeka – kliknij „Synchronizuj”, aby ją uruchomić";
-            else if (!t.Unsaved && t.Enabled && cfg.AutomationEnabled && t.IntervalMinutes > 0 &&
+            else if (!t.Unsaved && t.Enabled && t.AutoOn && t.IntervalMinutes > 0 &&
                 runtimes.TryGetValue(t, out rt) && rt.NextRun != DateTime.MinValue)
                 s += "     Następna: " + rt.NextRun.ToString("HH:mm");
             lblInfo.Text = s;
@@ -1222,6 +1233,7 @@ namespace MojSync
             dirty = false;
             loading = true;
             grpEdit.Enabled = t != null;
+            chkAutomation.Enabled = t != null;
             btnPreview.Enabled = btnSync.Enabled = t != null && !busy;
             if (t != null)
             {
@@ -1233,6 +1245,7 @@ namespace MojSync
                 cmbDelete.SelectedIndex = (int)t.DeleteMode;
                 chkMirror.Checked = t.Mirror;
                 chkEnabled.Checked = t.Enabled;
+                chkAutomation.Checked = t.AutoOn;
                 chkInterval.Checked = t.IntervalMinutes > 0;
                 numInterval.Value = t.IntervalMinutes > 0 ? Math.Min(10080, t.IntervalMinutes) : 15;
                 chkWatch.Checked = t.WatchChanges;

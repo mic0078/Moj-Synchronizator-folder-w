@@ -650,9 +650,9 @@ namespace MojSync
             this.chkAutomation.Location = new System.Drawing.Point(746, 13);
             this.chkAutomation.Margin = new System.Windows.Forms.Padding(16, 7, 3, 3);
             this.chkAutomation.Name = "chkAutomation";
-            this.chkAutomation.Size = new System.Drawing.Size(143, 19);
+            this.chkAutomation.Size = new System.Drawing.Size(165, 19);
             this.chkAutomation.TabIndex = 5;
-            this.chkAutomation.Text = "Automatyka włączona";
+            this.chkAutomation.Text = "Automatyka tego zadania";
             // 
             // chkAutostart
             // 

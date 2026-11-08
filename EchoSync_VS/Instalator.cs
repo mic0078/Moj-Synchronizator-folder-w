@@ -8,6 +8,15 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+// opis pliku (Właściwości → Szczegóły) - program bez opisu, wydawcy i wersji antywirusy częściej biorą za podejrzany
+[assembly: AssemblyTitle("Echo Sync - instalator")]
+[assembly: AssemblyDescription("Instalator programu Echo Sync (synchronizacja folderów)")]
+[assembly: AssemblyCompany("Echo Sync")]
+[assembly: AssemblyProduct("Echo Sync")]
+[assembly: AssemblyCopyright("Echo Sync")]
+[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyFileVersion("2.4.0.0")]
+
 namespace MojSyncSetup
 {
     static class Setup
@@ -141,7 +150,7 @@ namespace MojSyncSetup
                 k.SetValue("DisplayName", AppName);
                 k.SetValue("DisplayIcon", exe + ",0");
                 k.SetValue("DisplayVersion", "2.0");
-                k.SetValue("Publisher", Environment.UserName);
+                k.SetValue("Publisher", AppName);
                 k.SetValue("InstallLocation", dir);
                 k.SetValue("UninstallString", "\"" + uninst + "\" /uninstall");
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord);
@@ -187,7 +196,7 @@ namespace MojSyncSetup
                 : "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + dir + "\"";
             MessageBox.Show("Program został odinstalowany." + (keepCfg ? "\nUstawienia zostały w: " + dir : ""), AppName);
             // usunięcie folderu po zamknięciu tego procesu
-            Process.Start(new ProcessStartInfo("cmd.exe", cmd) { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
+            Process.Start(new ProcessStartInfo("cmd.exe", cmd) { WindowStyle = ProcessWindowStyle.Minimized, UseShellExecute = true, WorkingDirectory = Path.GetTempPath() });   // widoczne (zminimalizowane) - ukryty cmd kasujący pliki to wzorzec, który antywirusy biorą za trojana
         }
     }
 
