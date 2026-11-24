@@ -674,18 +674,15 @@ namespace MojSync
                         if (d.IsDir) deleted.Add(key);
                     }
 
-                    // Lustro odtwarza to, co ktoś skasował w celu - i to jest poprawne. Ale człowiek
-                    // ma o tym wiedzieć, bo to znak, że ktoś po drugiej stronie coś zrobił.
+                    // Lustro odtwarza to, co zniknęło w celu - i NIC więcej. Synchronizacja w jedną stronę
+                    // nigdy nie kasuje w źródle: dawniej takie pozycje szły do okna decyzji, gdzie
+                    // „Usuń także” (albo zapamiętana stała decyzja „usuń”) kasowało je w ŹRÓDLE -
+                    // tak zniknął folder .git z repozytorium (2026-11-24). Teraz tylko wpis w dzienniku.
                     if (Migawka != null && Migawka.Count > 0)
-                        foreach (string key in Migawka)
-                        {
-                            Entry s;
-                            if (dst.ContainsKey(key) || !src.TryGetValue(key, out s)) continue;
-                            Znikniete.Add(new ZnikloPoDrugiejStronie {
-                                Rel = key, IsDir = s.IsDir, Size = s.Size, ZnikloWCelu = true,
-                                UsunPoPrawej = !toRight, DoDecyzji = false,  // przyjęcie usunięcia = skasuj po stronie ŹRÓDŁA
-                                Opis = "skasowane w celu, lustro chce to przywrócić" });
-                        }
+                    {
+                        int przywr = Migawka.Count(key => !dst.ContainsKey(key) && src.ContainsKey(key));
+                        if (przywr > 0) Log("  W celu zniknęło " + przywr + " pozycji - lustro odtwarza je ze źródła (źródło nietknięte).");
+                    }
                 }
             }
 

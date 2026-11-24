@@ -2773,6 +2773,9 @@ namespace MojSync
                                 // skopiowałoby ją i skasowało w jednym przebiegu.
                                 foreach (var z in d.Usun)
                                 {
+                                    // bezpiecznik: przy synchronizacji w jedną stronę kasować wolno tylko w CELU, nigdy w źródle
+                                    if (tt.Direction != SyncDirection.TwoWay && z.UsunPoPrawej != (tt.Direction == SyncDirection.LeftToRight))
+                                    { engine.Log("  Pominięto (źródło nie jest kasowane): " + z.Rel); continue; }
                                     acts.RemoveAll(a => a.Rel == z.Rel && (a.Type == ActionType.Copy || a.Type == ActionType.CreateDir));
                                     acts.Add(new SyncAction { Type = ActionType.Delete, ToRight = z.UsunPoPrawej,
                                         Rel = z.Rel, Size = z.Size, Reason = "przyjete usuniecie z drugiej strony",
