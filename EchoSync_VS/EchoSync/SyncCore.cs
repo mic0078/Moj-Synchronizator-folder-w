@@ -25,7 +25,9 @@ namespace MojSync
         public SyncDirection Direction = SyncDirection.LeftToRight;
         public bool Mirror = false;
         public DeleteMode DeleteMode = DeleteMode.Archive;
-        public string Excludes = "Thumbs.db;desktop.ini;~$*;*.tmp";
+        public string Excludes = "Thumbs.db;desktop.ini;~$*;*.tmp;*.crdownload;*.part;.~lock.*#;.DS_Store";   // + niedokończone pobrania (Chrome, Firefox), blokady LibreOffice, pliki macOS
+        public string TylkoZawierajace = "";   // tylko pliki, których nazwa zawiera którąś z fraz (oddzielone ;); puste = wszystkie
+        public string Cele = "";               // dodatkowe foldery docelowe (oddzielone ;) - tylko synchronizacja w jedną stronę
         public bool Enabled = true;
         public bool AutoOn = true;           // automatyka TEGO zadania (co N minut / po zmianach); osobno dla każdego zadania
         public int IntervalMinutes = 0;      // 0 = wyłączone
@@ -54,6 +56,32 @@ namespace MojSync
         public int ArchiwumDni = 0;          // 0 = trzymaj bez konca; >0 = kasuj paczki starsze niz N dni
         public string StalaDecyzjaZnikniete = "";   // "" = pytaj; "przywroc"/"usun" = stosuj bez pytania (wycofywalne w edytorze)
         [XmlIgnore] public bool TargetMayBeMissing;
+        [XmlIgnore] public string KluczStanu;  // migawka/historia/dostępność osobno dla każdego celu (główny cel = nazwa zadania)
+        [XmlIgnore] public string CelCfg;      // ścieżka celu z ustawień (bez podfolderu) - do sprawdzenia dostępności
+
+        public static List<string> Lista(string s)
+        {
+            return (s ?? "").Split(new[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                            .Select(x => x.Trim().Trim('"')).Where(x => x.Length > 0).ToList();
+        }
+
+        // jeden przebieg na każdy cel: główny (Left/Right) + dodatkowe cele; dwukierunkowa ma zawsze jeden cel
+        public List<SyncTask> PoCelach()
+        {
+            var l = new List<SyncTask>();
+            var g = Resolved(); g.KluczStanu = Name; g.CelCfg = Direction == SyncDirection.RightToLeft ? Left : Right; l.Add(g);
+            if (Direction == SyncDirection.TwoWay) return l;
+            foreach (string cel in Lista(Cele))
+            {
+                var c = Clone();
+                if (Direction == SyncDirection.LeftToRight) c.Right = cel; else c.Left = cel;
+                c = c.Resolved();
+                string n; try { n = Engine.Norm(cel); } catch { n = cel; }
+                c.KluczStanu = Name + " ⇒ " + n; c.CelCfg = cel;
+                if (!l.Any(x => x.KluczStanu.Equals(c.KluczStanu, StringComparison.OrdinalIgnoreCase))) l.Add(c);
+            }
+            return l;
+        }
 
         public SyncTask Clone() { return (SyncTask)MemberwiseClone(); }
 
@@ -399,6 +427,7 @@ namespace MojSync
         static readonly string[] RootSkip = { ArchiveDir, PendingDir, "$RECYCLE.BIN", "System Volume Information" };
 
         List<Regex> excl = new List<Regex>();
+        List<string> incl = new List<string>();   // „tylko pliki zawierające” - frazy w nazwie pliku (bez wielkości liter)
         long totalBytes, doneBytes;
         int lastTick;
 
@@ -421,6 +450,13 @@ namespace MojSync
                 string rx = "^" + Regex.Escape(p.Replace('/', '\\')).Replace("\\*", ".*").Replace("\\?", ".") + "$";
                 excl.Add(new Regex(rx, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
             }
+        }
+
+        bool Pasuje(string name)
+        {
+            if (incl.Count == 0) return true;
+            foreach (var p in incl) if (name.IndexOf(p, StringComparison.CurrentCultureIgnoreCase) >= 0) return true;
+            return false;
         }
 
         bool Excluded(string rel, string name)
@@ -470,10 +506,19 @@ namespace MojSync
                     }
                     else
                     {
+                        if (!Pasuje(fi.Name)) continue;
                         map[r] = new Entry { Size = ((FileInfo)fi).Length, Time = fi.LastWriteTimeUtc };
                     }
                     if (++n % 500 == 0) Status("Skanowanie " + root + ": " + n + " elementów...");
                 }
+            }
+            if (incl.Count > 0)
+            {   // przy filtrze nazw zostają tylko foldery z pasującymi plikami - bez pustych folderów w celu
+                var pelne = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in map)
+                    if (!kv.Value.IsDir)
+                        for (int i = kv.Key.LastIndexOf('\\'); i > 0; i = kv.Key.LastIndexOf('\\', i - 1)) if (!pelne.Add(kv.Key.Substring(0, i))) break;
+                foreach (var k in map.Where(kv => kv.Value.IsDir && !pelne.Contains(kv.Key)).Select(kv => kv.Key).ToList()) map.Remove(k);
             }
             return map;
         }
@@ -562,6 +607,7 @@ namespace MojSync
             if (needR && !Directory.Exists(R)) throw new Exception("Folder prawy jest niedostępny: " + R);
 
             BuildExcludes(t.Excludes);
+            incl = SyncTask.Lista(t.TylkoZawierajace);
             bool szybki = onlyTop != null && onlyTop.Count > 0 && baseL != null && baseR != null;
             Status("Skanowanie: " + L);
             var lm = szybki ? ScanMerge(L, onlyTop, baseL) : Scan(L);
@@ -670,6 +716,7 @@ namespace MojSync
                     {
                         if (AncestorIn(key, deleted)) continue;
                         var d = dst[key];
+                        if (d.IsDir && incl.Count > 0) continue;   // filtr nazw: folder w celu może mieć też inne pliki - kasujemy tylko pasujące pliki, pojedynczo
                         acts.Add(new SyncAction { Type = ActionType.Delete, ToRight = toRight, Rel = key, Size = d.Size, Reason = "brak w źródle" });
                         if (d.IsDir) deleted.Add(key);
                     }

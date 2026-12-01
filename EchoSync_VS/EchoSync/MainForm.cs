@@ -409,7 +409,7 @@ namespace MojSync
             {
                 var rt = Rt(t);
                 string key = cfg.AutomationEnabled && t.AutoOn && t.Enabled && t.WatchChanges && !t.Unsaved && t.AutoArmed
-                    ? t.Direction + "|" + t.Left + "|" + t.Right + "|" + t.Excludes + "|" + t.SubFolder : "";
+                    ? t.Direction + "|" + t.Left + "|" + t.Right + "|" + t.Excludes + "|" + t.SubFolder + "|" + t.TylkoZawierajace : "";
                 if (key != rt.WatchKey)
                 {
                     DisposeWatchers(rt);
@@ -668,6 +668,27 @@ namespace MojSync
             txtLeft.TextChanged += changed;
             txtRight.TextChanged += changed;
             txtExcl.TextChanged += changed;
+            txtTylko.TextChanged += changed;
+            txtCele.TextChanged += changed;
+            cmbDir.SelectedIndexChanged += delegate { UstawCele(); };
+            btnDodajCel.Click += delegate
+            {
+                using (var dlg = new FolderBrowserDialog())
+                {
+                    dlg.Description = "Dodatkowy folder docelowy (dostaje to samo co główny cel)";
+                    dlg.ShowNewFolderButton = true;
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    var l = SyncTask.Lista(txtCele.Text);
+                    if (!l.Any(x => x.Equals(dlg.SelectedPath, StringComparison.OrdinalIgnoreCase))) l.Add(dlg.SelectedPath);
+                    txtCele.Text = string.Join(";", l);
+                }
+            };
+            var tipCele = new ToolTip();
+            tipCele.SetToolTip(txtTylko, "Synchronizowane są tylko pliki, których NAZWA zawiera którąś z fraz (wielkość liter bez znaczenia).\n" +
+                "Kilka fraz oddziel średnikiem, np. faktura;2024. Puste pole = wszystkie pliki. Wykluczenia działają dalej.");
+            tipCele.SetToolTip(txtCele, "Dodatkowe foldery docelowe – każdy dostaje to samo co główny cel, z tymi samymi ustawieniami\n" +
+                "(lustro, podfolder, wykluczenia, archiwum). Kilka folderów oddziel średnikiem. Tylko synchronizacja w jedną stronę.");
+            tipCele.SetToolTip(btnDodajCel, "Wybierz kolejny folder docelowy");
             cmbDir.SelectedIndexChanged += changed;
             cmbDelete.SelectedIndexChanged += changed;
             chkMirror.CheckedChanged += changed;
@@ -1132,18 +1153,21 @@ namespace MojSync
             // zmiana tego, CO i GDZIE jest synchronizowane → automatyka czeka na ręczną synchronizację
             var newDir = (SyncDirection)Math.Max(0, cmbDir.SelectedIndex);
             if (t.Unsaved || t.Left != txtLeft.Text.Trim() || t.Right != txtRight.Text.Trim() || t.Direction != newDir ||
-                t.Mirror != chkMirror.Checked || t.SubFolder != chkSubFolder.Checked || t.Excludes != txtExcl.Text)
+                t.Mirror != chkMirror.Checked || t.SubFolder != chkSubFolder.Checked || t.Excludes != txtExcl.Text ||
+                (t.TylkoZawierajace ?? "") != txtTylko.Text.Trim() || (t.Cele ?? "") != string.Join(";", SyncTask.Lista(txtCele.Text)))
             {
                 t.AutoArmed = false;
                 // Migawka opisuje stan POPRZEDNIEJ pary folderów. Po zmianie tego, co i gdzie
                 // jest synchronizowane, byłaby nieprawdą i kazałaby kasować rzeczy bez powodu.
-                Migawki.Skasuj(t.Name);
+                foreach (var c in t.PoCelach()) Migawki.Skasuj(c.KluczStanu);
             }
-            if (t.Name != txtName.Text.Trim()) Migawki.Skasuj(t.Name);   // migawka leży pod starą nazwą
+            if (t.Name != txtName.Text.Trim()) foreach (var c in t.PoCelach()) Migawki.Skasuj(c.KluczStanu);   // migawki leżą pod starą nazwą
             t.Name = txtName.Text.Trim();
             t.Left = txtLeft.Text.Trim();
             t.Right = txtRight.Text.Trim();
             t.Excludes = txtExcl.Text;
+            t.TylkoZawierajace = txtTylko.Text.Trim();
+            t.Cele = string.Join(";", SyncTask.Lista(txtCele.Text));
             t.Direction = (SyncDirection)Math.Max(0, cmbDir.SelectedIndex);
             t.DeleteMode = (DeleteMode)Math.Max(0, cmbDelete.SelectedIndex);
             t.Mirror = chkMirror.Checked;
@@ -1241,6 +1265,8 @@ namespace MojSync
                 txtLeft.Text = t.Left;
                 txtRight.Text = t.Right;
                 txtExcl.Text = t.Excludes;
+                txtTylko.Text = t.TylkoZawierajace ?? "";
+                txtCele.Text = t.Cele ?? "";
                 cmbDir.SelectedIndex = (int)t.Direction;
                 cmbDelete.SelectedIndex = (int)t.DeleteMode;
                 chkMirror.Checked = t.Mirror;
@@ -1256,7 +1282,7 @@ namespace MojSync
             }
             else
             {
-                txtName.Text = txtLeft.Text = txtRight.Text = txtExcl.Text = "";
+                txtName.Text = txtLeft.Text = txtRight.Text = txtExcl.Text = txtTylko.Text = txtCele.Text = "";
             }
             UpdateModeControls();
             OdswiezLinkStalejDecyzji();
@@ -1333,6 +1359,15 @@ namespace MojSync
             UpdateEditorState();
             txtName.Focus();
             txtName.SelectAll();
+            UstawCele();
+        }
+
+        // dodatkowe cele mają sens tylko w jedną stronę - przy dwukierunkowej pole wyłączone z wyjaśnieniem
+        void UstawCele()
+        {
+            bool dwa = cmbDir.SelectedIndex == (int)SyncDirection.TwoWay;
+            txtCele.Enabled = btnDodajCel.Enabled = !dwa;
+            lblRowCele.Text = dwa ? "Więcej celów:\n(tylko w 1 stronę)" : "Więcej celów:";
         }
 
         void DuplicateTask()
@@ -1342,7 +1377,7 @@ namespace MojSync
             AddTask(new SyncTask
             {
                 Name = c.Name + " (kopia)", Left = c.Left, Right = c.Right, Direction = c.Direction,
-                Mirror = c.Mirror, DeleteMode = c.DeleteMode, Excludes = c.Excludes, Enabled = c.Enabled,
+                Mirror = c.Mirror, DeleteMode = c.DeleteMode, Excludes = c.Excludes, TylkoZawierajace = c.TylkoZawierajace, Cele = c.Cele, Enabled = c.Enabled,
                 IntervalMinutes = c.IntervalMinutes, WatchChanges = c.WatchChanges,
                 WatchDelaySeconds = c.WatchDelaySeconds, SubFolder = c.SubFolder,
                 ZachowajPoprzednieWersje = c.ZachowajPoprzednieWersje, ArchiwumDni = c.ArchiwumDni
@@ -2589,7 +2624,7 @@ namespace MojSync
             bool background = !interactive && !exitAfter;
             if (!background) SaveConfig();
             SetBusy(true, background);
-            var snapshots = tasks.Select(x => x.Resolved()).ToList();
+            var snapshots = tasks.Select(x => x.PoCelach()).ToList();   // każde zadanie: główny cel + dodatkowe cele
             running = tasks.ToList();
             lstTasks.Invalidate();   // kropka "w trakcie" przy tych zadaniach
             // Referencje pobrane TERAZ (w watku UI) - w watku roboczym nizej wolno juz tylko
@@ -2600,7 +2635,7 @@ namespace MojSync
             engine.Status = s => QueueStatus(s);
             engine.Progress = v => Ui(() => progress.Value = Math.Max(0, Math.Min(1000, v)));
             engine.Speed = s => Ui(() => lblSpeed.Text = s.Length == 0 ? "" : "⇵ " + s);
-            bool multi = tasks.Count > 1;
+            bool multi = tasks.Count > 1 || snapshots.Any(s => s.Count > 1);
             if (!background)
             {
                 shown.Clear();
@@ -2619,7 +2654,12 @@ namespace MojSync
                 var fullActs = new List<SyncAction>[snapshots.Count];   // pełny obraz (razem z "bez zmian") do odświeżenia widoku
                 for (int ti = 0; ti < snapshots.Count; ti++)
                 {
-                    var t = snapshots[ti];
+                    var wyniki = new List<string>();
+                    for (int ci = 0; ci < snapshots[ti].Count; ci++)
+                    {
+                    if (results[ti] != null) { wyniki.Add(results[ti]); results[ti] = null; }   // wynik poprzedniego celu
+                    var t = snapshots[ti][ci];
+                    bool glowny = ci == 0;   // dodatkowe cele: pełny skan, bez pamięci szybkiego skanu i bez widoku drzewa zadania
                     // t to KOPIA (Resolved klonuje). Stan widoczny dla człowieka - licznik decyzji,
                     // zaznaczenie na liście - musi trafiać na oryginał z cfg.Tasks, inaczej ginie.
                     var oryginal = tasks[ti];
@@ -2633,7 +2673,7 @@ namespace MojSync
                     // potem najwyżej co godzinę; powrót dostępności też jest odnotowany.
                     {
                         string brak = null;
-                        foreach (var sciezka in new[] { oryginal.Left, oryginal.Right })
+                        foreach (var sciezka in new[] { oryginal.Direction == SyncDirection.RightToLeft ? oryginal.Right : oryginal.Left, t.CelCfg })
                         {
                             bool jest = false;
                             try { jest = Directory.Exists(Engine.Norm(sciezka)); } catch { }
@@ -2642,15 +2682,15 @@ namespace MojSync
                         DateTime ost;
                         if (brak != null)
                         {
-                            if (!niedostepneLog.TryGetValue(oryginal.Name, out ost) || (DateTime.Now - ost).TotalMinutes >= 60)
+                            if (!niedostepneLog.TryGetValue(t.KluczStanu, out ost) || (DateTime.Now - ost).TotalMinutes >= 60)
                             {
-                                niedostepneLog[oryginal.Name] = DateTime.Now;
+                                niedostepneLog[t.KluczStanu] = DateTime.Now;
                                 engine.Log("Pomijam \"" + t.Name + "\" – folder niedostępny: " + brak +
                                            " (wyłączony komputer / odłączony dysk). Wrócę, gdy się pojawi.");
                             }
                             continue;
                         }
-                        DateTime byl; if (niedostepneLog.TryRemove(oryginal.Name, out byl))
+                        DateTime byl; if (niedostepneLog.TryRemove(t.KluczStanu, out byl))
                             engine.Log("\"" + t.Name + "\" – foldery znowu dostępne, synchronizuję.");
                     }
                     var sw = Stopwatch.StartNew();
@@ -2659,7 +2699,7 @@ namespace MojSync
                                "  " + t.Right + "]" + (t.Mirror && t.Direction != SyncDirection.TwoWay ? "  LUSTRO" : ""));
                     try
                     {
-                        engine.Migawka = Migawki.Wczytaj(t.Name);
+                        engine.Migawka = Migawki.Wczytaj(t.KluczStanu);
                         engine.Znikniete = new List<ZnikloPoDrugiejStronie>();
 
                         // Szybki skan (jak indeks AllwaySync): jesli watcher wskazal DOKLADNIE ktore
@@ -2670,7 +2710,7 @@ namespace MojSync
                         Dictionary<string, Entry> baseL = null, baseR = null;
                         List<string> pokryteFoldery = null;
                         bool zWatchera = watchTriggered != null && watchTriggered.Contains(oryginal);
-                        if (zWatchera && rt.CachedL != null && rt.CachedR != null && !rt.FullRescanNeeded && DateTime.Now < rt.NextForcedFullScan)
+                        if (glowny && zWatchera && rt.CachedL != null && rt.CachedR != null && !rt.FullRescanNeeded && DateTime.Now < rt.NextForcedFullScan)
                         {
                             lock (rt) if (rt.DirtyTop.Count > 0) pokryteFoldery = new List<string>(rt.DirtyTop);
                             if (pokryteFoldery != null)
@@ -2685,7 +2725,7 @@ namespace MojSync
                         // Zapamietaj swiezy obraz do nastepnego szybkiego skanu; pelny skan czysci cala
                         // tablice "brudnych" folderow, przyrostowy zdejmuje tylko to, co wlasnie odswiezono
                         // (nowe zmiany zgłoszone w miedzyczasie przez watcher zostaja na nastepny raz).
-                        if (engine.LastLeftScan != null && engine.LastRightScan != null)
+                        if (glowny && engine.LastLeftScan != null && engine.LastRightScan != null)
                         {
                             lock (rt)
                             {
@@ -2707,7 +2747,7 @@ namespace MojSync
                         // i modyfikacji (RemoveAll/Add), a UI odpala się asynchronicznie (BeginInvoke) -
                         // bez kopii mogłoby pokazać już okrojoną/zmienioną listę zamiast pełnego drzewa
                         var actsForUi = acts.ToList();
-                        fullActs[ti] = actsForUi;
+                        if (glowny) fullActs[ti] = actsForUi;
                         if (!background) Ui(() => ShowActions(tt, actsForUi, multi));
                         engine.Log("  " + Summary(acts));
 
@@ -2792,7 +2832,7 @@ namespace MojSync
                             }
                         }
 
-                        if (znikniete.Count == 0 && execute && oryginal.CzekaDecyzji != 0)
+                        if (glowny && znikniete.Count == 0 && execute && oryginal.CzekaDecyzji != 0)
                         {
                             int urat = SprzatnijSchowek(t, s => engine.Log(s));
                             if (urat > 0) Ui(() => tray.ShowBalloonTip(15000, "Echo Sync - plik uratowany",
@@ -2816,9 +2856,9 @@ namespace MojSync
                                 // Odśwież historię aktualnym obrazem - inaczej stary zapis
                                 // ("brak w celu" sprzed kopiowania) wisiałby w Podglądzie zmian
                                 // do następnej realnej zmiany i wyglądał jak bieżący problem.
-                                SaveHistory(t.Name, acts);
+                                SaveHistory(t.KluczStanu, acts);
                             }
-                            if (engine.StanPoSynchronizacji != null) Migawki.Zapisz(t.Name, engine.StanPoSynchronizacji);
+                            if (engine.StanPoSynchronizacji != null) Migawki.Zapisz(t.KluczStanu, engine.StanPoSynchronizacji);
                             if (t.ArchiwumDni > 0) try { Archiwum.Sprzataj(t, t.ArchiwumDni, s => engine.Log(s)); }
                             catch (Exception ex) { engine.Log("  BŁĄD sprzątania archiwum: " + ex.Message); }
                             continue;
@@ -2857,8 +2897,8 @@ namespace MojSync
                             obrazPo = acts.Select(a => a.Type == ActionType.Same ? a : new SyncAction {
                                 Type = a.Type, ToRight = a.ToRight, Rel = a.Rel, Size = a.Size,
                                 TaskName = a.TaskName, Reason = "✓ wykonano – " + a.Reason }).ToList();
-                        SaveHistory(t.Name, obrazPo ?? acts.Where(a => a.Type != ActionType.Same).ToList());
-                        if (obrazPo != null)
+                        SaveHistory(t.KluczStanu, obrazPo ?? acts.Where(a => a.Type != ActionType.Same).ToList());
+                        if (obrazPo != null && glowny)
                         {
                             fullActs[ti] = obrazPo;
                             if (!background && !multi)   // przy wielu zadaniach drzewa się dokleja - nie mieszamy
@@ -2872,7 +2912,7 @@ namespace MojSync
                         // akcji następny szybki skan brałby cel ze starego obrazu, uznał świeżo
                         // skopiowane pliki za "brak w celu" i kopiował wszystko od nowa - w kółko.
                         // Przy błędach/pominięciach nie zgadujemy, co weszło: pełny skan następnym razem.
-                        lock (rt)
+                        if (glowny) lock (rt)
                         {
                             if (err > 0 || skipped > 0 || rt.CachedL == null || rt.CachedR == null)
                                 rt.FullRescanNeeded = true;
@@ -2909,12 +2949,15 @@ namespace MojSync
                         {
                             var stan = new HashSet<string>(engine.StanPoSynchronizacji, StringComparer.OrdinalIgnoreCase);
                             foreach (var a in acts) if (a.Type == ActionType.Delete) stan.Remove(a.Rel);
-                            Migawki.Zapisz(t.Name, stan);
+                            Migawki.Zapisz(t.KluczStanu, stan);
                         }
-                        copiedSets[ti] = new HashSet<string>(acts.Where(a => a.Type == ActionType.Copy).Select(a => (a.ToRight ? ">" : "<") + a.Rel), StringComparer.OrdinalIgnoreCase);
+                        if (glowny) copiedSets[ti] = new HashSet<string>(acts.Where(a => a.Type == ActionType.Copy).Select(a => (a.ToRight ? ">" : "<") + a.Rel), StringComparer.OrdinalIgnoreCase);
                     }
                     catch (OperationCanceledException) { engine.Log("  PRZERWANO."); totalErr++; results[ti] = "przerwano"; }
-                    catch (Exception ex) { engine.Log("  BŁĄD: " + ex.Message); totalErr++; results[ti] = "BŁĄD: " + ex.Message; lock (rt) rt.FullRescanNeeded = true; }
+                    catch (Exception ex) { engine.Log("  BŁĄD: " + ex.Message); totalErr++; results[ti] = "BŁĄD: " + ex.Message; if (glowny) lock (rt) rt.FullRescanNeeded = true; }
+                    }
+                    if (results[ti] != null) wyniki.Add(results[ti]);
+                    results[ti] = Zlacz(wyniki, snapshots[ti].Count);
                 }
 
                 Ui(() =>
@@ -2988,6 +3031,17 @@ namespace MojSync
             });
             th.IsBackground = true;
             th.Start();
+        }
+
+        // wynik zadania z kilkoma celami: najpierw problem (błąd, przerwanie, decyzja), potem zmiany, na końcu „brak zmian”
+        static string Zlacz(List<string> w, int celow)
+        {
+            if (w.Count == 0) return null;
+            if (celow <= 1) return w[0];
+            string zly = w.FirstOrDefault(x => !x.StartsWith("OK"));
+            string zm = w.FirstOrDefault(x => !x.StartsWith("OK, brak zmian"));
+            string r = zly ?? zm ?? w[0];
+            return r + " (celów: " + celow + (w.Count < celow ? ", pominięto: " + (celow - w.Count) : "") + ")";
         }
 
         // ---------- miniaturowy wykres użycia procesora (jak w Menedżerze zadań) ------------

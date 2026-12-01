@@ -1,4 +1,4 @@
-namespace MojSync
+﻿namespace MojSync
 {
     partial class MainForm
     {
@@ -91,6 +91,12 @@ namespace MojSync
             this.lblRowWyklucz = new System.Windows.Forms.Label();
             this.txtExcl = new System.Windows.Forms.TextBox();
             this.lblExclHint = new System.Windows.Forms.Label();
+            this.lblRowTylko = new System.Windows.Forms.Label();
+            this.txtTylko = new System.Windows.Forms.TextBox();
+            this.lblTylkoHint = new System.Windows.Forms.Label();
+            this.lblRowCele = new System.Windows.Forms.Label();
+            this.txtCele = new System.Windows.Forms.TextBox();
+            this.btnDodajCel = new System.Windows.Forms.Button();
             this.lblRowAuto = new System.Windows.Forms.Label();
             this.autoPanel = new System.Windows.Forms.FlowLayoutPanel();
             this.chkInterval = new System.Windows.Forms.CheckBox();
@@ -673,7 +679,7 @@ namespace MojSync
             this.grpEdit.Location = new System.Drawing.Point(6, 0);
             this.grpEdit.Name = "grpEdit";
             this.grpEdit.Padding = new System.Windows.Forms.Padding(6);
-            this.grpEdit.Size = new System.Drawing.Size(1298, 418);
+            this.grpEdit.Size = new System.Drawing.Size(1298, 482);
             this.grpEdit.TabIndex = 3;
             this.grpEdit.TabStop = false;
             this.grpEdit.Text = "Ustawienia zadania";
@@ -697,15 +703,23 @@ namespace MojSync
             this.tlEdit.Controls.Add(this.lblRowWyklucz, 0, 4);
             this.tlEdit.Controls.Add(this.txtExcl, 1, 4);
             this.tlEdit.Controls.Add(this.lblExclHint, 3, 4);
-            this.tlEdit.Controls.Add(this.lblRowAuto, 0, 5);
-            this.tlEdit.Controls.Add(this.autoPanel, 1, 5);
-            this.tlEdit.Controls.Add(this.lblRowPusty, 0, 6);
-            this.tlEdit.Controls.Add(this.savePanel, 1, 6);
+            this.tlEdit.Controls.Add(this.lblRowTylko, 0, 5);
+            this.tlEdit.Controls.Add(this.txtTylko, 1, 5);
+            this.tlEdit.Controls.Add(this.lblTylkoHint, 3, 5);
+            this.tlEdit.Controls.Add(this.lblRowCele, 0, 6);
+            this.tlEdit.Controls.Add(this.txtCele, 1, 6);
+            this.tlEdit.Controls.Add(this.btnDodajCel, 3, 6);
+            this.tlEdit.Controls.Add(this.lblRowAuto, 0, 7);
+            this.tlEdit.Controls.Add(this.autoPanel, 1, 7);
+            this.tlEdit.Controls.Add(this.lblRowPusty, 0, 8);
+            this.tlEdit.Controls.Add(this.savePanel, 1, 8);
             this.tlEdit.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tlEdit.Location = new System.Drawing.Point(6, 164);
             this.tlEdit.Name = "tlEdit";
             this.tlEdit.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
-            this.tlEdit.RowCount = 7;
+            this.tlEdit.RowCount = 9;
+            this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
+            this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
@@ -713,7 +727,7 @@ namespace MojSync
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tlEdit.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36F));
-            this.tlEdit.Size = new System.Drawing.Size(1286, 248);
+            this.tlEdit.Size = new System.Drawing.Size(1286, 312);
             this.tlEdit.TabIndex = 0;
             // 
             // lblRowNazwa
@@ -888,6 +902,51 @@ namespace MojSync
             this.lblExclHint.TabIndex = 12;
             this.lblExclHint.Text = "np. *.tmp;cache\\*";
             this.lblExclHint.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // lblRowTylko
+            // 
+            this.lblRowTylko.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lblRowTylko.Name = "lblRowTylko";
+            this.lblRowTylko.Size = new System.Drawing.Size(114, 32);
+            this.lblRowTylko.Text = "Tylko pliki z:";
+            this.lblRowTylko.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // txtTylko
+            // 
+            this.txtTylko.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtTylko.Name = "txtTylko";
+            this.txtTylko.Size = new System.Drawing.Size(995, 23);
+            // 
+            // lblTylkoHint
+            // 
+            this.lblTylkoHint.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lblTylkoHint.ForeColor = System.Drawing.Color.Gray;
+            this.lblTylkoHint.Name = "lblTylkoHint";
+            this.lblTylkoHint.Size = new System.Drawing.Size(119, 32);
+            this.lblTylkoHint.Text = "np. faktura;2024";
+            this.lblTylkoHint.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // lblRowCele
+            // 
+            this.lblRowCele.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lblRowCele.Name = "lblRowCele";
+            this.lblRowCele.Size = new System.Drawing.Size(114, 32);
+            this.lblRowCele.Text = "Więcej celów:";
+            this.lblRowCele.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // txtCele
+            // 
+            this.txtCele.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtCele.Name = "txtCele";
+            this.txtCele.Size = new System.Drawing.Size(995, 23);
+            // 
+            // btnDodajCel
+            // 
+            this.btnDodajCel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.btnDodajCel.Name = "btnDodajCel";
+            this.btnDodajCel.Size = new System.Drawing.Size(119, 26);
+            this.btnDodajCel.Text = "➕ Dodaj folder…";
+            this.btnDodajCel.UseVisualStyleBackColor = true;
             // 
             // lblRowAuto
             // 
@@ -1450,6 +1509,12 @@ namespace MojSync
         private System.Windows.Forms.Label lblRowAuto;
         private System.Windows.Forms.Label lblRowPusty;
         private System.Windows.Forms.Label lblExclHint;
+        private System.Windows.Forms.Label lblRowTylko;
+        private System.Windows.Forms.Label lblTylkoHint;
+        private System.Windows.Forms.Label lblRowCele;
+        private System.Windows.Forms.TextBox txtTylko;
+        private System.Windows.Forms.TextBox txtCele;
+        private System.Windows.Forms.Button btnDodajCel;
         private System.Windows.Forms.Label lblMinut;
         private System.Windows.Forms.Label lblPrzez;
         private System.Windows.Forms.FlowLayoutPanel subPanel;
